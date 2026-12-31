@@ -1,0 +1,13 @@
+# The commentator's recordings are not part of the source
+voice/*.mp3
+
+# Programs are attached to releases, not kept in the source
+*.exe
+
+# Working files
+mockup.html
+test-page.html
+short/
+.claude/
+CLAUDE.md
+.env*

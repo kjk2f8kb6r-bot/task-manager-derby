@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Task Manager Derby</title>
+<style>
+html,body{margin:0;height:100%;background:#14210f;overflow:hidden}
+body{display:grid;place-items:center;font-family:"Segoe UI",sans-serif}
+#box{position:relative;height:min(100vh,177.78vw);aspect-ratio:9/16;user-select:none}
+canvas{width:100%;height:100%;display:block}
+#bar{position:absolute;left:4%;right:4%;top:82%;display:grid;justify-items:center;gap:2.2vh;color:#fff;font-size:clamp(11px,1.75vh,22px)}
+#go{border:0;border-radius:8px;background:#ffd23f;color:#1d1a10;font:700 1.6em "Segoe UI",sans-serif;padding:.6em 1.4em;cursor:pointer}
+#go:hover{background:#ffe07a}#go:disabled{background:#8fae85;cursor:default}
+#opts{display:flex;gap:1.6em;align-items:center;flex-wrap:wrap;justify-content:center}
+#menu{position:absolute;z-index:1;left:24%;right:6%;max-height:39%;overflow-y:auto;box-sizing:border-box;padding:.5vh;border-radius:8px;background:#14210f;box-shadow:0 1vh 3vh rgba(0,0,0,.45);font-size:clamp(11px,1.9vh,24px);scrollbar-color:#4d6643 transparent}
+#menu button{display:flex;justify-content:space-between;gap:1em;width:100%;border:0;border-radius:5px;padding:.5em .8em;background:none;color:#fff;font:600 1em "Segoe UI",sans-serif;text-align:left;cursor:pointer}
+#menu button:hover,#menu button:focus-visible{background:#31492a;outline:0}#menu button[aria-selected=true]{background:#3f8a35}
+#menu span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#menu b{color:#ffd23f;font-family:"Bahnschrift","Segoe UI",sans-serif}
+label{display:flex;gap:.5em;align-items:center}
+input{accent-color:#ffd23f;width:1.2em;height:1.2em;margin:0}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+</style></head><body><div id="box"><canvas id="c" width="1080" height="1920" role="img" aria-label="A horse race between the programs open on this computer"></canvas>
+<div id="menu" role="listbox" aria-label="Choose a program" hidden></div>
+<div id="bar"><button id="go" disabled>Start the race</button><div id="opts"><label><input type="checkbox" id="sound" checked>Sound</label></div></div></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d'),W=1080,H=1920;
+const SANS='"Segoe UI",sans-serif',WIDE='"Bahnschrift","Segoe UI",sans-serif';
+const LANE=150,TOP=440,LANES=6,CHARGE=23.4,GIVEUP=26;
+const SILKS=['#e5484d','#2fbf71','#ff9f1c','#6d6ff2','#7cc4e8','#0a78d4'],COATS=['#6b3f22','#2f2a28','#b98a55','#d9d2c6','#a4692f','#1d1d22'];
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+function poly(...p){g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill()}
+function limb(x,y,a,b,l1,l2,w){const kx=x+Math.sin(a)*l1,ky=y+Math.cos(a)*l1,fx=kx+Math.sin(b)*l2,fy=ky+Math.cos(b)*l2;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(kx,ky);g.stroke();g.lineWidth=w*.68;g.beginPath();g.moveTo(kx,ky);g.lineTo(fx,fy);g.stroke();g.save();g.strokeStyle='#17120f';g.lineWidth=w*.8;g.beginPath();g.moveTo(fx-2,fy);g.lineTo(fx+6,fy);g.stroke();g.restore()}
+const shade=(hex,k)=>'#'+[1,3,5].map(i=>Math.max(0,Math.min(255,Math.round(parseInt(hex.slice(i,i+2),16)*k))).toString(16).padStart(2,'0')).join('');
+// Feet at (0,0); the horse faces right.
+function horse(r,num,ph,speed,graze){
+ const s=Math.min(1,speed),q=Math.sin,bob=graze?0:q(ph*2)*4*s,col=r.h,dark=shade(col,.62);
+ g.save();g.fillStyle='rgba(20,40,10,.28)';g.beginPath();g.ellipse(0,2,88,9,0,0,7);g.fill();
+ g.translate(0,bob);g.lineCap='round';g.lineJoin='round';
+ const leg=(x,o,front,c)=>{g.strokeStyle=c;const a=graze?0:q(ph+o)*.85*s,b=graze?0:a+(front?-1:-1)*Math.max(0,Math.cos(ph+o))*1.2*s;limb(x,-52,a,b,27,27,13)};
+ leg(-48,.7,0,dark);leg(42,3.6,1,dark);
+ g.strokeStyle=dark;g.lineWidth=13;g.beginPath();g.moveTo(-66,-72);g.quadraticCurveTo(-96,-78-q(ph)*6*s,-112,graze?-36:-62+q(ph+1)*10*s);g.stroke();
+ g.fillStyle=col;g.beginPath();g.moveTo(-70,-68);g.bezierCurveTo(-68,-96,-30,-90,0,-86);g.bezierCurveTo(28,-90,58,-94,64,-68);g.bezierCurveTo(62,-40,30,-38,0,-42);g.bezierCurveTo(-32,-36,-66,-38,-70,-68);g.fill();
+ if(r.fat){const f=r.fat,j=Math.sin(ph*2)*4*s*f;g.beginPath();g.ellipse(-4,-62+8*f+j,62+8*f,24+24*f,0,0,7);g.fill()}
+ g.save();g.translate(50,-74);g.rotate(graze?1.55:q(ph*2+.6)*.07*s);
+ g.fillStyle=col;poly([-12,-12],[34,-58],[54,-50],[14,22],[-10,20]);
+ g.save();g.translate(44,-52);g.rotate(graze?-.5:.55);g.beginPath();g.moveTo(-12,-13);g.lineTo(8,-13);g.lineTo(44,-5);g.quadraticCurveTo(52,4,42,11);g.lineTo(4,13);g.closePath();g.fill();poly([-8,-11],[-5,-29],[4,-12]);g.fillStyle='#fff';g.beginPath();g.arc(12,-4,4.6,0,7);g.fill();g.fillStyle='#111';g.beginPath();g.arc(13,-4,2.6,0,7);g.fill();g.restore();
+ g.strokeStyle=dark;g.lineWidth=11;g.beginPath();g.moveTo(-10,-14);g.lineTo(30,-58);g.stroke();g.restore();
+ leg(-54,0,0,col);leg(48,3,1,col);
+ g.fillStyle='#fff';g.beginPath();g.roundRect(-34,-88,40,34,5);g.fill();g.fillStyle='#161616';g.font='700 28px '+WIDE;g.textAlign='center';g.textBaseline='middle';g.fillText(num,-14,-70);
+ if(!graze){const u=q(ph*2)*3*s;g.strokeStyle='#f4f1ea';g.lineWidth=10;g.beginPath();g.moveTo(-2,-96+u);g.lineTo(18,-78);g.lineTo(6,-62);g.stroke();g.strokeStyle=r.c;g.lineWidth=20;g.beginPath();g.moveTo(-2,-100+u);g.lineTo(22,-116+u);g.stroke();g.lineWidth=8;g.beginPath();g.moveTo(20,-112+u);g.lineTo(44,-98+u);g.stroke();g.fillStyle='#e9b98f';g.beginPath();g.arc(36,-126+u,9,0,7);g.fill();g.fillStyle=r.c;g.beginPath();g.arc(34,-130+u,11,Math.PI,0);g.fill();g.fillRect(34,-133+u,17,4)}
+ g.restore()}
+function fit(text,max,size,weight,fam){g.font=`${weight} ${size}px ${fam}`;const lines=[];let l='';for(const w of text.split(' ')){const n=l?l+' '+w:w;if(g.measureText(n).width>max&&l){lines.push(l);l=w}else l=n}lines.push(l);return lines}
+
+// ---- live numbers -------------------------------------------------------
+let pool=new Map(),reads=0,scratched=new Set(),busyRead=false;
+async function read(){
+ if(busyRead)return;busyRead=true;
+ try{
+  const list=await window.samplePrograms(),seen=new Set();
+  for(const p of list){seen.add(p.name);const o=pool.get(p.name);
+   if(!o){pool.set(p.name,{...p,avg:p.cpu,slow:p.cpu,peak:p.cpu});continue}
+   Object.assign(o,p);o.avg+=(p.cpu-o.avg)*.45;o.slow+=(p.cpu-o.slow)*.12}
+  for(const [n,o] of pool)if(!seen.has(n)){o.cpu=0;o.avg*=.5;o.gone=true}else o.gone=false;
+  movePrank();reads++;
+ }catch(e){fault='This computer would not say what is running.'}finally{busyRead=false}
+}
+let fault='';
+// ---- prank horses -------------------------------------------------------
+// Made-up programs that slip into the line-up. They never win,
+// and the race never lets on.
+const PRANKS={
+ 'My Secret Diary':'My Secret Diary is wide open. Do not look at the screen.',
+ 'Definitely Homework':'Definitely Homework. Nobody believes you.',
+ 'Texts To My Ex':'Texts To My Ex is moving fast. Do not press send.',
+ 'Taxes (Not Done)':'Taxes, Not Done, is falling further behind. Every year.',
+ 'My Rap Album':'My Rap Album drops this Friday. Please stop it.',
+ 'Fan Letter To Myself':'Fan Letter To Myself. Five stars. Very moving.',
+ 'Fake Sick Email':'Fake Sick Email is coughing very convincingly.',
+ 'Boss Voodoo Doll':'Boss Voodoo Doll. HR would like a word.',
+ 'Googling Symptoms':'Googling Symptoms says it is a cold. Or a curse.',
+ 'Unfinished Novel':'Unfinished Novel is still on page one.'};
+let prank=null,told=[],races=0;
+function newPrank(){
+ prank=null;if(races++&&Math.random()<.35)return; // always in the first race, then most of them
+ const left=Object.keys(PRANKS).filter(n=>!told.includes(n)&&!pool.has(n)&&!scratched.has(n));if(!left.length)return;
+ const name=pick(left);told.push(name);prank={name,cpu:0,avg:0,slow:0,mb:40,count:1,fake:true,mood:.4};movePrank();
+}
+function movePrank(){
+ if(!prank)return;const top=Math.max(0,...[...pool.values()].map(p=>p.avg));
+ prank.mood=clamp(prank.mood+(Math.random()-.5)*.35,.12,1);prank.cpu=top<.05?0:Math.min(top*.45,3.2*prank.mood);prank.avg+=(prank.cpu-prank.avg)*.45;prank.slow=prank.avg;
+}
+setInterval(read,500);read();
+// ---- the card -----------------------------------------------------------
+let mode='gate',field=[];
+function horseFor(p,i){return{n:p.name,prog:p,fat:clamp(Math.log2(Math.max(1,p.mb)/300)/4,0,1),size:p.mb<80?.82:1,c:SILKS[i],h:COATS[i],pos:0,v:p.avg,lane:i,sum:0,time:0,phase:i*1.3,still:0,hist:[]}}
+function choose(){
+ const all=[...pool.values()].filter(p=>!p.gone&&!scratched.has(p.name)).sort((a,b)=>b.slow-a.slow);
+ const open=all.filter(p=>p.window&&!p.background),sys=all.filter(p=>p.background),rest=all.filter(p=>!p.window&&!p.background);
+ const out=open.slice(0,3),lazy=open.slice(3);
+ const sleepy=lazy.find(p=>['Notepad','Calculator','Paint','Settings'].includes(p.name))||lazy[lazy.length-1];
+ out.push(...sys.slice(0,2));if(sleepy)out.push(sleepy);
+ for(const p of[...open,...rest,...sys,...[...pool.values()].filter(p=>!p.gone)])if(out.length<LANES&&!out.includes(p))out.push(p); // swapped-out programs return only if lanes would be empty
+ newPrank();if(prank&&out.length>2){const at=out.findIndex(p=>p===sys[1]);out.splice(out.length<LANES?out.length:at>=0?at:out.length-2,out.length<LANES?0:1,prank)}
+ for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]]}
+ for(const [i,n] of picks){const p=pool.get(n),at=out.indexOf(p);if(!p||p.gone||i>=out.length)continue;if(at>=0)out[at]=out[i];out[i]=p} // the viewer's own choices stay put
+ if(prank&&!out.includes(prank))prank=null;
+ const jokes=Object.keys(PRANKS).filter(n=>n!==prank?.name&&!told.includes(n));extras=[];while(extras.length<3&&jokes.length)extras.push(...jokes.splice(Math.floor(Math.random()*jokes.length),1));
+ field=out.map(horseFor);
+}
+// ---- choosing a runner --------------------------------------------------
+let lane=-1,picks=new Map(),extras=[]; // picks: the lanes the viewer chose, kept for the next race
+const menu=$('menu'),racing=n=>field.some((r,i)=>i!==lane&&r.n===n);
+function openMenu(i){
+ if(mode!=='gate'||!field[i])return;closeMenu();lane=i;
+ const now=field[i],list=[...pool.values()].filter(p=>!p.gone&&!racing(p.name)&&p.name!==now.n);
+ if(!field.some((r,j)=>j!==i&&r.prog.fake))for(const n of extras)if(n!==now.n&&!pool.has(n)&&!racing(n))list.push({name:n,avg:.2+n.length%7/5,window:true,fake:true});
+ list.sort((a,b)=>!!b.window-!!a.window||b.avg-a.avg);
+ for(const p of[now.prog,...list]){const b=document.createElement('button'),n=document.createElement('span'),v=document.createElement('b');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',p===now.prog);n.textContent=p.name;v.textContent=pct(p.avg);b.append(n,v);b.prog=p;b.onclick=()=>runWith(p);menu.append(b)}
+ const top=TOP+i*LANE;if(i<3){menu.style.top=(top+LANE)/H*100+'%';menu.style.bottom=''}else{menu.style.bottom=(H-top)/H*100+'%';menu.style.top=''}
+ menu.hidden=false;menu.scrollTop=0;menu.firstChild.focus();
+}
+function closeMenu(){menu.hidden=true;menu.textContent='';lane=-1}
+function runWith(p){
+ const i=lane,old=field[i];closeMenu();if(mode!=='gate'||!old||old.prog===p)return;
+ if(old.prog.fake)prank=null;else scratched.add(old.n);
+ if(p.fake){prank={name:p.name,cpu:0,avg:p.avg,slow:0,mb:40,count:1,fake:true,mood:.4};told.push(p.name);picks.delete(i);p=prank}else{scratched.delete(p.name);picks.set(i,p.name)}
+ field[i]=horseFor(p,i);
+}
+setInterval(()=>{for(const b of menu.children)b.lastChild.textContent=pct(b.prog.avg)},500);
+const laneAt=e=>{const b=cv.getBoundingClientRect();return Math.floor(((e.clientY-b.top)/b.height*H-TOP)/LANE)};
+cv.addEventListener('click',e=>{if(menu.hidden)openMenu(laneAt(e));else closeMenu()});
+cv.addEventListener('mousemove',e=>{hover=mode==='gate'&&menu.hidden?laneAt(e):-1;cv.style.cursor=field[hover]?'pointer':''});
+cv.addEventListener('mouseleave',()=>hover=-1);
+let hover=-1;
+addEventListener('keydown',e=>{
+ if(e.key>='1'&&e.key<='6')return openMenu(+e.key-1);
+ if(menu.hidden)return;const on=document.activeElement;
+ if(e.key==='Escape')closeMenu();else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();((e.key==='ArrowDown'?on.nextSibling:on.previousSibling)||on).focus()}
+});
+for(const ev of['dragover','drop'])addEventListener(ev,e=>e.preventDefault()); // a dropped file must not replace the race
+// ---- commentary ---------------------------------------------------------
+const LOVE={
+ Chrome:['Chrome ate the other horses\' lunch. And the other horses\' memory.','Chrome has opened another tab mid-race. WHY?','Chrome is sweating pure RAM.'],
+ Edge:['Edge is begging to be your default horse.','Edge has asked if you are SURE you want to pick another horse.'],
+ Firefox:['Firefox is here! Someone\'s dad is thrilled.'],
+ Discord:['Discord has pinged everyone in the stadium.','Discord just joined, left, and joined again.'],
+ Spotify:['Spotify is running to sad music. Look at its little face.','Spotify stopped for an ad.'],
+ Steam:['Steam owns 200 horses. It has ridden three.','Steam is 90% off, and so is its saddle.'],
+ OBS:['OBS is filming itself losing.'],Excel:['Excel thinks the finish line is a date.','Excel has merged two of its legs. It cannot be undone.'],
+ Word:['Word moved one leg and the other three went to page nine.'],PowerPoint:['PowerPoint is entering with a star wipe. Unnecessary.'],
+ Outlook:['Outlook hopes this race finds you well.'],Teams:['Teams, you\'re on mute. TEAMS. YOU\'RE ON MUTE.'],Zoom:['Zoom is wearing a jacket and no trousers.'],
+ Claude:['Claude says that\'s a great question. Nobody asked one.','Claude would be happy to help. Claude, just RUN.'],
+ Antivirus:['Antivirus has tackled a butterfly. It looked suspicious.','Antivirus is patting down the horse next to it.'],
+ 'Windows Search':['Windows Search cannot find the finish line. It is right there.'],
+ 'Windows Services':['Windows Services is ninety small men in a horse costume.'],
+ 'Window Manager':['Window Manager is drawing the race and running in it. Nobody say thank you.'],
+ Windows:['Windows owns the track, the horses and, legally, you.'],'Windows Update':['WHO LET WINDOWS UPDATE IN HERE?','Save your work! SAVE YOUR WORK!'],
+ 'File Explorer':['File Explorer is not responding. No, wait. It was just sad.'],OneDrive:['OneDrive has put its own legs in the cloud.'],
+ 'Windows Telemetry':['Windows Telemetry is not racing. It is watching YOU.'],Notepad:['Notepad! No legs, no features, no fear!'],Calculator:['Calculator has done the maths. It is not going to win.'],
+ Terminal:['Terminal is being typed at by a man in a hoodie.'],'VS Code':['VS Code has stopped to install a saddle extension.'],
+ 'Path of Exile':['Path of Exile took a wrong turn and is reading a skill tree.','Path of Exile has stopped to pick up a slightly better sock.']};
+const ANY=['A horse has just made eye contact with me. I don\'t like it.','I have been told these are not real horses. I have been told a lot of things.','My wife said this job would never last. She was right about the marriage.','The judges are asleep. The judges are also horses.','I went to university for this.','Somebody in the crowd is eating soup with their hands.','For legal reasons, that was a sneeze.','One of these jockeys is just a coat. I won\'t say which.','I have bet my house on this. It was not my house.','I am not crying. A horse kicked me in the feelings.','My therapist is in the crowd. She is taking notes.','I have been in this booth for nine days.','Mum, if you\'re watching, I said I was a doctor. I\'m sorry.','What a race! I have no idea what the rules are.','They told me this was football.','Someone has asked me to describe the weather. It is grass.','I love you, number four. I have said too much.'];
+const gb=mb=>mb>=1000?(mb/1024).toFixed(1).replace('.0','')+' gigs':Math.round(mb)+' megs';
+const pct=v=>v<.05?'0%':v<10?v.toFixed(1)+'%':Math.round(v)+'%';
+let line=null,used=new Set(),queueEnd=0;
+function say(text,rank=1,style='',voice=[text],t=clock){
+ if(!text||used.has(text))return false;
+ if(line&&t<queueEnd&&!(rank>line.rank&&t-line.t>1.1))return false;
+ used.add(text);line={text,rank,style,t};queueEnd=t+Math.max(2.3,voice.reduce((a,k)=>a+(VO[k]?.[1]??0),.35));speak(voice);return true;
+}
+// Every line was recorded beforehand: a shouted name, then what it is up to.
+const VO={"n:Chrome":[0,0.86],"n:Edge":[1,0.69],"n:Firefox":[2,1.1],"n:Brave":[3,0.84],"n:Opera":[4,0.7],"n:Discord":[5,0.86],"n:Slack":[6,0.83],"n:Spotify":[7,1.04],"n:Steam":[8,0.91],"n:OBS":[9,1.61],"n:Excel":[10,0.79],"n:Word":[11,0.77],"n:PowerPoint":[12,0.96],"n:Outlook":[13,0.78],"n:Teams":[14,0.86],"n:Zoom":[15,0.8],"n:Notepad":[16,0.94],"n:Calculator":[17,0.98],"n:Paint":[18,0.65],"n:Claude":[19,0.73],"n:VS Code":[20,1.25],"n:Photoshop":[21,1.05],"n:Premiere Pro":[22,1.23],"n:CapCut":[23,0.91],"n:VLC":[24,1.29],"n:Path of Exile":[25,1.23],"n:Exiled Exchange 2":[26,1.83],"n:FileZilla FTP Client":[27,1.14],"n:File Explorer":[28,1.26],"n:Task Manager":[29,1.12],"n:Settings":[30,0.99],"n:Terminal":[31,0.77],"n:PowerShell":[32,0.93],"n:Command Prompt":[33,1.17],"n:Epic Games":[34,1.28],"n:WhatsApp":[35,0.89],"n:Telegram":[36,0.85],"n:OneDrive":[37,1.03],"n:Windows Update":[38,1.64],"n:Antivirus":[39,1.23],"n:Windows Search":[40,1.36],"n:Windows Services":[41,1.62],"n:Window Manager":[42,1.33],"n:Windows Audio":[43,1.43],"n:Windows Telemetry":[44,1.46],"n:Windows":[45,1.06],"n:Print Spooler":[46,1.32],"n:My Secret Diary":[47,1.6],"n:Definitely Homework":[48,1.4],"n:Texts To My Ex":[49,1.59],"n:Taxes (Not Done)":[50,1.7],"n:My Rap Album":[51,1.23],"n:Fan Letter To Myself":[52,1.65],"n:Fake Sick Email":[53,1.49],"n:Boss Voodoo Doll":[54,1.4],"n:Googling Symptoms":[55,1.48],"n:Unfinished Novel":[56,1.27],"n:?1":[57,1.51],"n:?2":[58,1.69],"n:?3":[59,1.34],"And they're off!":[60,1.11],"e:early":[61,1.42],"e:early2":[62,3.9],"e:lead1":[63,1.31],"e:lead2":[64,1.76],"e:lead3":[65,3.14],"e:neck":[66,1.36],"e:line":[67,1.09],"e:finish":[68,2.42],"e:wins":[69,3.91],"e:wins2":[70,2.81],"e:who":[71,1.21],"e:fence":[72,1.58],"e:sir":[73,2.7],"e:invited":[74,1.62],"e:furious":[75,3.07],"e:coffee":[76,1.58],"e:frozen":[77,3.29],"e:blow":[78,2.73],"e:grass":[79,1.49],"e:unit":[80,4.93],"e:every":[81,4.41],"e:fans":[82,1.98],"I have seen faster screensavers.":[83,2.21],"Nobody is moving.":[84,1.58],"This is the worst race I have ever called.":[85,3.15],"The crowd wants its money back.":[86,1.83],"It's over. Nobody did anything.":[87,2.26],"I left my family for this.":[88,1.64],"e:window":[89,3.2],"e:refuses":[90,3.46],"e:floor":[91,1.67],"e:horseon":[92,1.78],"Chrome ate the other horses' lunch. And the other horses' memory.":[93,4.08],"Chrome has opened another tab mid-race. WHY?":[94,3.93],"Chrome is sweating pure RAM.":[95,2.61],"Edge is begging to be your default horse.":[96,2.82],"Edge has asked if you are SURE you want to pick another horse.":[97,3.69],"Firefox is here! Someone's dad is thrilled.":[98,3.09],"Discord has pinged everyone in the stadium.":[99,2.68],"Discord just joined, left, and joined again.":[100,3.55],"Spotify is running to sad music. Look at its little face.":[101,4.39],"Spotify stopped for an ad.":[102,1.92],"Steam owns 200 horses. It has ridden three.":[103,3.92],"Steam is 90% off, and so is its saddle.":[104,3.28],"OBS is filming itself losing.":[105,2.65],"Excel thinks the finish line is a date.":[106,2.61],"Excel has merged two of its legs. It cannot be undone.":[107,4.0],"Word moved one leg and the other three went to page nine.":[108,3.69],"PowerPoint is entering with a star wipe. Unnecessary.":[109,3.85],"Outlook hopes this race finds you well.":[110,2.2],"Teams, you're on mute. TEAMS. YOU'RE ON MUTE.":[111,3.94],"Zoom is wearing a jacket and no trousers.":[112,3.3],"Claude says that's a great question. Nobody asked one.":[113,3.6],"Claude would be happy to help. Claude, just RUN.":[114,3.71],"Antivirus has tackled a butterfly. It looked suspicious.":[115,3.86],"Antivirus is patting down the horse next to it.":[116,2.85],"Windows Search cannot find the finish line. It is right there.":[117,4.38],"Windows Services is ninety small men in a horse costume.":[118,3.66],"Window Manager is drawing the race and running in it. Nobody say thank you.":[119,5.3],"Windows owns the track, the horses and, legally, you.":[120,5.21],"WHO LET WINDOWS UPDATE IN HERE?":[121,1.98],"Save your work! SAVE YOUR WORK!":[122,2.53],"File Explorer is not responding. No, wait. It was just sad.":[123,4.45],"OneDrive has put its own legs in the cloud.":[124,2.72],"Windows Telemetry is not racing. It is watching YOU.":[125,4.48],"Notepad! No legs, no features, no fear!":[126,3.7],"Calculator has done the maths. It is not going to win.":[127,3.42],"Terminal is being typed at by a man in a hoodie.":[128,3.26],"VS Code has stopped to install a saddle extension.":[129,3.41],"Path of Exile took a wrong turn and is reading a skill tree.":[130,3.47],"Path of Exile has stopped to pick up a slightly better sock.":[131,4.1],"My Secret Diary is wide open. Do not look at the screen.":[132,3.6],"Definitely Homework. Nobody believes you.":[133,2.9],"Texts To My Ex is moving fast. Do not press send.":[134,3.45],"Taxes, Not Done, is falling further behind. Every year.":[135,4.85],"My Rap Album drops this Friday. Please stop it.":[136,3.88],"Fan Letter To Myself. Five stars. Very moving.":[137,4.25],"Fake Sick Email is coughing very convincingly.":[138,4.04],"Boss Voodoo Doll. HR would like a word.":[139,3.38],"Googling Symptoms says it is a cold. Or a curse.":[140,3.76],"Unfinished Novel is still on page one.":[141,2.75],"There is a duck on the track.":[142,1.7],"That is a duck. That is not one of ours.":[143,2.97],"Ladies and gentlemen, a duck.":[144,2.29],"A horse has just made eye contact with me. I don't like it.":[145,4.14],"I have been told these are not real horses. I have been told a lot of things.":[146,5.33],"My wife said this job would never last. She was right about the marriage.":[147,4.61],"The judges are asleep. The judges are also horses.":[148,4.22],"I went to university for this.":[149,2.28],"Somebody in the crowd is eating soup with their hands.":[150,3.27],"For legal reasons, that was a sneeze.":[151,2.62],"One of these jockeys is just a coat. I won't say which.":[152,3.7],"I have bet my house on this. It was not my house.":[153,3.91],"I am not crying. A horse kicked me in the feelings.":[154,4.33],"My therapist is in the crowd. She is taking notes.":[155,3.29],"I have been in this booth for nine days.":[156,2.73],"Mum, if you're watching, I said I was a doctor. I'm sorry.":[157,4.3],"What a race! I have no idea what the rules are.":[158,3.74],"They told me this was football.":[159,1.66],"Someone has asked me to describe the weather. It is grass.":[160,4.66],"I love you, number four. I have said too much.":[161,3.04]};
+const clips=[];
+(async()=>{for(const [i] of Object.values(VO))clips[i]=Uint8Array.from(atob(await window.voiceClip(i)),c=>c.charCodeAt(0)).buffer})().catch(()=>{});
+const shout=r=>VO['n:'+r.n]?'n:'+r.n:'n:?'+(1+r.lane%3); // no recording has every program's name
+let talking=[],turn=0;
+function hush(){turn++;for(const [n,v] of talking){v.gain.setTargetAtTime(0,ac.currentTime,.02);n.stop(ac.currentTime+.12)}talking=[]}
+async function speak(voice){
+ hush();if(!$('sound').checked||!ac)return;
+ const mine=turn,list=await Promise.all(voice.filter(k=>clips[VO[k]?.[0]]).map(k=>ac.decodeAudioData(clips[VO[k][0]].slice(0))));
+ if(mine!==turn)return;let at=ac.currentTime+.02;
+ for(const b of list){const n=ac.createBufferSource(),v=ac.createGain();n.buffer=b;n.connect(v).connect(ac.destination);n.start(at);at+=b.duration+.04;talking.push([n,v])}
+}
+// ---- the race -----------------------------------------------------------
+let clock=0,cam=0,FIN=Infinity,winner=null,draw0=false,leader=null,leadSince=0,grazed=false,ranks=[],filler=0,endAt=Infinity;
+const gait=c=>c<.05?0:170+187*Math.log10(1+c*10); // every tenfold rise in work adds the same speed
+function start(){
+ if(field.length<2)return;closeMenu();
+ mode='race';clock=0;cam=0;FIN=Infinity;winner=null;draw0=false;leader=null;grazed=false;ranks=[];used.clear();line=null;queueEnd=0;filler=0;endAt=Infinity;jumped=false;duck=0;duckAt=10+Math.random()*7;$('bar').hidden=true;soundOn();
+ say("And they're off!",3,'loud');
+}
+let jumped=false,duck=0,duckAt=12;
+function step(dt){
+ clock+=dt;
+ for(const r of field){
+  const target=r.prog.gone?0:r.prog.avg;r.v+=(target-r.v)*Math.min(1,dt*3);
+  const s=gait(r.v);r.pos+=s*dt;r.phase+=dt*(s?7+s/90:0);r.sum+=r.v*dt;r.time+=dt;
+  if(!r.hist.length||clock-r.hist.at(-1)[0]>.25){r.hist.push([clock,r.v]);if(r.hist.length>16)r.hist.shift()}
+ }
+ const order=[...field].sort((a,b)=>b.pos-a.pos),top=order[0];
+ cam=Math.max(cam,Math.min(top.pos,FIN+60));
+ if(winner){if(clock>endAt)finishUp();return}
+ if(FIN===Infinity&&clock>CHARGE){const s=gait(top.v);if(s)FIN=top.pos+s*3.6;else if(clock>GIVEUP){draw0=true;winner=top;ranks=order;line=null;queueEnd=0;say("It's over. Nobody did anything.",9,'flat');endAt=clock+4.2;return}}
+ if(top.pos>=FIN){winner=top;ranks=order;queueEnd=0;line=null;const [end,clip]=pick([["I DON'T KNOW WHY I'M CRYING!",'e:wins'],['TELL MY CHILDREN I WAS HERE!','e:wins2']]);say(top.n.toUpperCase()+' WINS IT! '+end,9,'loud',[shout(top),clip]);endAt=queueEnd+.3;return}
+ call(order);
+}
+function call(order){
+ const top=order[0],second=order[1],was=r=>r.hist[Math.max(0,r.hist.length-9)]?.[1]??r.v;
+ if(FIN<Infinity&&(FIN-top.pos)<gait(top.v)*3.4){if(second&&top.pos-second.pos<150)say(`${top.n}! ${second.n}! TO THE LINE!`,4,'loud',[shout(top),shout(second),'e:line']);else say(`Here comes the finish! And it's all… ${top.n}!`,4,'loud',['e:finish']);return}
+ if(!jumped&&clock>6&&clock<19){ // a part of Windows that suddenly wakes up may take a free lane
+  const free=field.findIndex(r=>r.pos<5&&r.v<.05&&!r.prog.fake),p=[...pool.values()].find(p=>p.background&&!p.gone&&!scratched.has(p.name)&&!field.some(r=>r.n===p.name)&&p.avg>4&&p.avg>p.slow*2.5);
+  if(free>=0&&p){const r=horseFor(p,free);r.pos=Math.max(0,cam-1100);field[free]=r;jumped=true;say(`WHO IS THAT? ${p.name} just jumped the fence!`,6,'loud',['e:who',shout(r),'e:fence']);return}
+ }
+ if(clock>2.4&&top.pos>40){
+  if(leader!==top){if(leader&&top.pos-leader.pos<12)return;const old=leader;leader=top;leadSince=clock;
+   if(old){const [text,clip]=pick([[`${top.n} takes the lead from ${old.n}!`,'e:lead1'],[`${top.n} goes storming past ${old.n}!`,'e:lead2'],[`${top.n} leads! And ${old.n} is crying!`,'e:lead3']]);say(text,4,'loud',[shout(top),clip])}
+   else if(top.prog.count>7)say(`${top.n} takes the early lead, dragging its family of ${top.prog.count} processes!`,2,'',[shout(top),'e:early2']);else say(`${top.n} takes the early lead!`,2,'',[shout(top),'e:early']);
+   return}
+ }
+ for(const r of field){const b=was(r);
+  if(clock>4&&r.v>4&&r.v>b*2.5){const [text,clip]=pick(r.prog.background?[[`${r.n}! Sir, this is a horse race!`,'e:sir'],[`${r.n}! Who invited you?`,'e:invited']]:[[`${r.n}! Here it comes, and it is FURIOUS!`,'e:furious'],[`${r.n} has had a COFFEE!`,'e:coffee']]);if(say(text,3,'loud',[shout(r),clip]))return}
+  if(clock>4&&b>3&&r.v<b*.2){const [text,clip]=pick([[`${r.n} is not responding. Do NOT click it again.`,'e:frozen'],[`${r.n} has frozen! Quick, somebody blow on it!`,'e:blow']]);if(say(text,3,'',[shout(r),clip]))return}
+ }
+ if(clock<queueEnd+.35)return;
+ const liar=field.find(r=>r.prog.fake);if(liar&&clock>4.5&&say(PRANKS[liar.n],2))return;
+ if(!duck&&clock>duckAt&&clock<20){duck=clock;say(pick(['There is a duck on the track.','That is a duck. That is not one of ours.','Ladies and gentlemen, a duck.']),5,'flat');return}
+ const grazer=field.find(r=>r.pos<5&&r.v<.05&&!r.prog.fake);
+ if(clock>5.5&&grazer&&!grazed){grazed=true;say(`${grazer.n}… is eating grass.`,5,'flat',[shout(grazer),'e:grass']);return}
+ if(second&&clock>5&&top.pos-second.pos<70&&second.pos>40&&say(`${top.n}! ${second.n}! It's neck and neck!`,2,'loud',[shout(top),shout(second),'e:neck']))return;
+ const moving=order.filter(r=>r.v>=.05),ideas=[];
+ for(const r of moving){if(r.prog.fake)continue;(LOVE[r.n]||[]).forEach(x=>ideas.push(x,x));if(r.prog.mb>900)ideas.push([`${r.n} has eaten ${gb(r.prog.mb)} of memory. That is an absolute UNIT.`,shout(r),'e:unit'])}
+ const last=moving.at(-1);
+ if(last&&last!==top)ideas.push([`${last.n} is giving it everything. ${pct(last.v)} of everything.`,shout(last),'e:every']);
+ if(top.v>25)ideas.push([`SOMEBODY CHECK THE FANS! ${top.n} is at ${pct(top.v)}!`,'e:fans',shout(top)]);
+ if(moving.length&&top.v<3)ideas.push('I have seen faster screensavers.');
+ if(!moving.length)ideas.push('Nobody is moving.','This is the worst race I have ever called.','The crowd wants its money back.');
+ const length=x=>[x].flat().reduce((a,k)=>a+(VO[k]?.[1]??0),0),fits=x=>!used.has(x)&&!used.has(x[0])&&clock+length(x)<CHARGE+.4; // never talk over the finish
+ const about=ideas.filter(fits),other=ANY.filter(fits),from=about.length&&(Math.random()<.65||!other.length)?about:other;if(!from.length)return;
+ const [text,...voice]=[pick(from)].flat();say(text,1,'',voice.length?voice:[text]);
+}
+function finishUp(){
+ if(!draw0&&winner.n==='Windows Update'){mode='restart';clock=0;speak(['e:horseon']);return setTimeout(result,5200)}result();
+}
+function result(){
+ mode='result';clock=0;line=null;queueEnd=0;const w=winner,a=w.sum/w.time;
+ say(draw0?'I left my family for this.':a>=25?`${w.n} used ${pct(a)} of your computer. Please open a window.`:a>=5?`${w.n} used ${pct(a)} of your computer and refuses to say why.`:`${w.n} won with ${pct(a)} of your computer. The bar was on the floor.`,9,'flat',draw0?undefined:[shout(w),a>=25?'e:window':a>=5?'e:refuses':'e:floor']);
+ setTimeout(()=>{$('go').textContent='Race again';$('bar').hidden=false},2500);
+}
+$('go').onclick=()=>{if(mode==='result'){mode='gate';choose();$('go').textContent='Start the race';return}start()};
+// ---- pictures -----------------------------------------------------------
+const sx=p=>p>cam?720+(p-cam):720-600*(1-Math.exp((p-cam)/900)); // distant horses bunch up so all stay in view
+function scene(){
+ const now=performance.now()/1000,excited=mode==='race'&&clock>17;
+ g.fillStyle='#8fcdf0';g.fillRect(0,0,W,TOP);
+ g.fillStyle='#fff';for(let i=0;i<5;i++){const x=((i*430-cam*.04)%2150+2150)%2150-300;g.beginPath();g.ellipse(x,246+i%3*14,110,20,0,0,7);g.ellipse(x+50,232+i%3*14,62,26,0,0,7);g.fill()}
+ const cx=cam*.3;g.fillStyle='#e9e4d8';g.fillRect(0,292,W,120);
+ for(let row=0;row<4;row++)for(let i=-1;i<46;i++){const id=i+Math.floor(cx/25),j=((id*7919+row*104729)%97+97)%97,x=i*25-(cx%25)+(row%2)*12,hop=Math.abs(Math.sin(now*7+j))*(excited?9:mode==='race'?3:1);g.fillStyle=['#c8433d','#f0b429','#3a6ea5','#f7f4ee','#4e8f56','#7a4b8c'][j%6];g.beginPath();g.arc(x,312+row*27-hop,10,0,7);g.fill();g.fillStyle=['#e9b98f','#8a5a3c','#c98f63'][j%3];g.beginPath();g.arc(x,300+row*27-hop,7,0,7);g.fill()}
+ g.fillStyle='#2d6b3a';g.fillRect(0,408,W,32);
+ for(let i=0;i<LANES;i++){g.fillStyle=i%2?'#58a746':'#62b24f';g.fillRect(0,TOP+i*LANE,W,LANE)}
+ g.fillStyle='rgba(255,255,255,.10)';for(let x=-(cam%360);x<W;x+=360)g.fillRect(x,TOP,180,LANE*LANES);
+ rail(420);
+ const fx=sx(FIN)+92;if(FIN<Infinity&&fx<W+60)for(let y=0;y<LANE*LANES;y+=22)for(let k=0;k<3;k++){g.fillStyle=(y/22+k)%2?'#fff':'#161616';g.fillRect(fx+k*22,TOP+y,22,22)}
+}
+function rail(y){g.fillStyle='#fff';g.fillRect(0,y,W,9);for(let x=-(cam%180);x<W;x+=180)g.fillRect(x,y,10,38)}
+function tag(r,x,y,note){
+ g.font='700 34px '+SANS;const tw=g.measureText(r.n).width,val=pct(r.v);g.font='700 34px '+WIDE;const w=tw+g.measureText(val).width+50;
+ let lx=x-138-w;if(note)lx=20;else if(lx<16||(r.side&&lx<70))lx=x+142;r.side=!note&&lx>x; // no flickering from side to side
+ g.fillStyle='#14210f';g.beginPath();g.roundRect(lx,y-78,w,50,7);g.fill();g.fillStyle=r.c;g.fillRect(lx,y-78,9,50);
+ g.textAlign='left';g.textBaseline='middle';g.fillStyle='#fff';g.font='700 34px '+SANS;g.fillText(r.n,lx+20,y-54);g.fillStyle='#ffd23f';g.font='700 34px '+WIDE;g.fillText(val,lx+34+tw,y-53);
+ if(note){g.fillStyle='#14210f';g.font='600 32px '+SANS;g.fillText(note,lx+w+18,y-54)}
+}
+function runners(){
+ field.forEach((r,i)=>{const y=TOP+i*LANE+LANE-10,x=sx(r.pos),left=r.pos<5&&cam>500,graze=r.v<.05&&mode!=='gate';
+  if(mode==='gate'&&(hover===i||lane===i)){g.fillStyle='rgba(255,255,255,.22)';g.fillRect(0,TOP+i*LANE,W,LANE)}
+  if(!left){
+   if(mode==='race'&&r.v>20){g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=5;for(let k=0;k<5;k++){const w=60+(k*53+clock*900)%160;g.beginPath();g.moveTo(x-124-w,y-20-k*21);g.lineTo(x-124,y-20-k*21);g.stroke()}}
+   g.save();g.translate(x,y);g.scale(1.12*r.size,1.12*r.size);if(mode==='gate')standing(r,i);else horse(r,i+1,r.phase,graze?0:.5+gait(r.v)/900,graze&&r.pos<5);g.restore();if(graze&&r.pos>=5&&mode==='race')frozen(r,x,y)}
+  tag(r,x,y,left?'Still at the gate':'')});
+}
+function standing(r,i){horse(r,i+1,i*2+Math.sin(performance.now()/900+i)*.25,.16,false)}
+function drawDuck(){
+ const age=clock-duck;if(!duck||age>5)return;const x=W+90-age*250,y=TOP+LANE*(1.2+age*.75),w=Math.sin(age*16);
+ g.save();g.translate(x,y);g.rotate(w*.1);g.scale(1.5,1.5);g.fillStyle='rgba(20,40,10,.28)';g.beginPath();g.ellipse(0,2,40,6,0,0,7);g.fill();
+ g.strokeStyle='#f08a1c';g.lineWidth=6;g.lineCap='round';for(const k of[-1,1]){g.beginPath();g.moveTo(k*9,-20);g.lineTo(k*9+k*w*7,-2);g.lineTo(k*9+k*w*7-11,-2);g.stroke()}
+ g.fillStyle='#fff';g.beginPath();g.ellipse(4,-36,36,22,0,0,7);g.fill();g.beginPath();g.moveTo(32,-46);g.lineTo(54,-62);g.lineTo(38,-28);g.fill();g.beginPath();g.arc(-28,-66,17,0,7);g.fill();g.fillRect(-36,-64,20,26);
+ g.fillStyle='#f08a1c';g.beginPath();g.moveTo(-43,-72);g.lineTo(-68,-64);g.lineTo(-43,-58);g.fill();g.fillStyle='#111';g.beginPath();g.arc(-33,-70,3.4,0,7);g.fill();g.strokeStyle='#c9ccd1';g.lineWidth=3;g.beginPath();g.arc(8,-38,17,.3,2.4);g.stroke();g.restore();
+}
+function frozen(r,x,y){ // like a window that stopped responding
+ g.fillStyle='rgba(255,255,255,.55)';g.beginPath();g.roundRect(x-125,y-150,270,156,8);g.fill();
+ for(let i=0;i<8;i++){const a=clock*6-i*.6;g.globalAlpha=1-i*.11;g.fillStyle='#0a78d4';g.beginPath();g.arc(x+Math.cos(a)*30,y-74+Math.sin(a)*30,6.5,0,7);g.fill()}g.globalAlpha=1;
+}
+function header(){
+ g.fillStyle='#14210f';g.fillRect(0,0,W,206);g.fillStyle='#ffd23f';g.fillRect(0,206,W,8);
+ g.textAlign='left';g.textBaseline='alphabetic';g.fillStyle='#fff';g.font='700 78px '+WIDE;g.fillText('Task Manager Derby',44,106);
+ g.font='600 36px '+SANS;g.fillStyle='#cfdcc6';g.fillText('Whoever works your PC hardest wins',46,164);
+}
+function text(str,y,size,color){fit(str,960,size,700,SANS).forEach((l,i)=>{g.textAlign='center';g.textBaseline='middle';g.fillStyle=color;g.fillText(l,W/2,y+i*size*1.2)})}
+function caption(){
+ if(!line)return;const size=mode==='result'?46:line.style==='loud'?88:78,lines=fit(line.text,980,size,800,SANS),age=clock-line.t,pop=1+.12*Math.max(0,1-age/.18);
+ g.save();g.translate(W/2,mode==='result'?1400:1440);g.scale(pop,pop);g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.strokeStyle='#14210f';g.lineWidth=20;g.fillStyle=line.style==='loud'?'#ffd23f':'#fff';lines.forEach((l,i)=>g.strokeText(l,0,i*(size+12)));lines.forEach((l,i)=>g.fillText(l,0,i*(size+12)));g.restore();
+}
+function board(){
+ g.fillStyle='#14210f';g.beginPath();g.roundRect(50,470,980,850,14);g.fill();
+ g.textBaseline='middle';g.textAlign='left';g.fillStyle='#ffd23f';g.font='700 60px '+WIDE;g.fillText(draw0?'No winner':'Final result',94,540);
+ g.textAlign='right';g.fillStyle='#cfdcc6';g.font='600 32px '+SANS;g.fillText('Average CPU',986,544);
+ ranks.forEach((r,i)=>{const y=640+i*112;g.fillStyle=r.c;g.fillRect(94,y-34,10,68);g.textAlign='left';g.fillStyle='#fff';g.font='700 48px '+WIDE;g.fillText(draw0?'–':i+1,128,y);g.font=`${i?600:800} ${i?46:54}px `+SANS;g.fillText(r.n,196,y,560);
+  g.textAlign='right';g.fillStyle='#ffd23f';g.font='700 48px '+WIDE;g.fillText(pct(r.sum/r.time),986,y)});
+}
+function paint(){
+ if(mode==='restart')return restart(clock);
+ scene();if(mode==='result')board();else runners();rail(TOP+LANE*LANES-6);if(mode==='race')drawDuck()
+ header();g.fillStyle='#3f8a35';g.fillRect(0,TOP+LANE*LANES+3,W,H);
+ if(mode==='gate')text(fault||(field.length?'Your programs. One race. No refunds.':'The horses are getting ready…'),1410,52,'#fff'),field.length&&(g.font='600 34px '+SANS,g.fillStyle='#d9ead2',g.fillText('Click a horse to choose who runs',W/2,1482));
+ else caption();
+}
+// ---- sound --------------------------------------------------------------
+let ac,hoof=0,beat=0;
+function soundOn(){if(!$('sound').checked)return;ac=ac||new AudioContext();ac.resume();hoof=ac.currentTime+.1}
+function hooves(){
+ if(!ac||mode!=='race'||!$('sound').checked||!field.some(r=>r.v>=.05))return;
+ if(hoof<ac.currentTime)hoof=ac.currentTime+.02;
+ while(hoof<ac.currentTime+.15){const o=ac.createOscillator(),v=ac.createGain();o.frequency.setValueAtTime(150,hoof);o.frequency.exponentialRampToValueAtTime(55,hoof+.06);v.gain.setValueAtTime(.14,hoof);v.gain.exponentialRampToValueAtTime(.001,hoof+.08);o.connect(v).connect(ac.destination);o.start(hoof);o.stop(hoof+.09);hoof+=[.09,.09,.2][beat++%3]}
+}
+$('sound').onchange=()=>{if(!$('sound').checked)hush()};
+// ---- keep going ---------------------------------------------------------
+let last=performance.now();
+function frame(now){
+ const dt=Math.min(.1,(now-last)/1000);last=now;
+ if(mode==='gate'){if(!field.length&&reads>=5){choose();$('go').disabled=field.length<2}cam=0;for(const r of field){r.pos=0;r.v+=((r.prog.gone?0:r.prog.avg)-r.v)*.1}}
+ else if(mode==='race'){step(dt);hooves()}else clock+=dt;
+ paint();requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>
